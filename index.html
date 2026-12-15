@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light">
+<title>Mon petit jeu d'apprentissage</title>
+<style>
+:root{
+  --bg:#fdf6e9; --card:#ffffff; --ink:#3b3b4f; --teal:#3fa7a0; --teal-d:#2f8a84;
+  --coral:#f28b6c; --sun:#f6c85f; --ok:#58b368; --line:#dbe4ea; --soft:#eef2f5;
+  --s:min(88vw,42vh,400px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Century Gothic",Verdana,sans-serif;
+  -webkit-user-select:none;user-select:none;overflow-x:hidden}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
+#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;max-width:980px;margin:0 auto;padding:12px 16px 16px}
+.hidden{visibility:hidden}
+
+/* écrans d'accueil, de pause et de fin */
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.mascot{font-size:clamp(6rem,24vw,10rem);line-height:1}
+.center h1{margin:0;font-size:clamp(2.2rem,7vw,3.6rem)}
+.center p{margin:0;font-size:clamp(1.3rem,4vw,1.9rem)}
+.play{width:clamp(130px,30vw,180px);height:clamp(130px,30vw,180px);border-radius:50%;background:var(--teal);color:#fff;
+  font-size:clamp(3.5rem,12vw,5.5rem);box-shadow:0 8px 0 var(--teal-d);padding-left:.12em}
+.play:active{transform:translateY(5px);box-shadow:0 3px 0 var(--teal-d)}
+.parent-btn{position:fixed;right:10px;bottom:10px;width:48px;height:48px;border-radius:50%;background:transparent;
+  font-size:1.5rem;opacity:.35}
+.parent-btn:hover,.parent-btn:focus-visible{opacity:.9}
+
+/* séance */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+.icon-btn{width:54px;height:54px;border-radius:50%;background:var(--card);box-shadow:0 3px 0 var(--line);font-size:1.5rem}
+.dots{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--line)}
+.dot.done{background:var(--teal)}
+.dot.now{background:var(--sun);transform:scale(1.35)}
+.caption{min-height:30px;text-align:center;font-size:1.15rem;opacity:.75;margin-top:4px}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:8px 0}
+.msg{min-height:48px;text-align:center;font-size:1.7rem;font-weight:700}
+.msg.ok{color:var(--ok)}
+.msg.try{color:var(--coral)}
+.bottom{display:flex;justify-content:flex-end;min-height:76px}
+.next{background:var(--teal);color:#fff;font-size:1.7rem;font-weight:700;border-radius:40px;padding:16px 34px;box-shadow:0 6px 0 var(--teal-d)}
+.next:active{transform:translateY(4px);box-shadow:0 2px 0 var(--teal-d)}
+
+.pic{font-size:clamp(5rem,20vw,8rem);line-height:1}
+.word{font-size:clamp(2rem,7vw,3rem);font-weight:700;letter-spacing:.12em;
+  font-family:"Arial Rounded MT Bold","Trebuchet MS",Verdana,sans-serif}
+
+.choices{display:flex;flex-wrap:wrap;gap:16px;justify-content:center}
+.opt{min-width:104px;min-height:104px;padding:10px 18px;border-radius:26px;background:var(--card);border:4px solid var(--line);
+  box-shadow:0 5px 0 var(--line);font-size:3rem;display:flex;align-items:center;justify-content:center;line-height:1.1}
+.opt:active{transform:translateY(3px)}
+.opt.letter{font-size:4rem;font-weight:700;min-width:120px;min-height:120px;
+  font-family:"Arial Rounded MT Bold","Trebuchet MS",Verdana,sans-serif}
+.opt.num{font-size:3.6rem;font-weight:700;min-width:120px;min-height:120px}
+.opt.wordopt{font-size:2.2rem;font-weight:700;letter-spacing:.1em;font-family:"Arial Rounded MT Bold","Trebuchet MS",Verdana,sans-serif}
+.opt.group{max-width:min(46vw,330px);min-height:150px;font-size:2.1rem;line-height:1.35;word-break:break-all;white-space:normal}
+.opt.ok{border-color:var(--ok);background:#e8f6ea;box-shadow:0 5px 0 #b8dfbf}
+.opt.no{opacity:.35;pointer-events:none}
+.stage.solved .opt:not(.ok){opacity:.35}
+.stage.solved .opt,.stage.solved .item,.stage.solved .check{pointer-events:none}
+
+.items{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;max-width:620px}
+.item{position:relative;background:none;font-size:clamp(2.6rem,9vw,4rem);line-height:1.1;padding:2px 6px;border-radius:16px}
+.item.counted{background:#e3f3f2}
+.badge{position:absolute;right:-6px;top:-6px;min-width:28px;height:28px;border-radius:14px;background:var(--teal);color:#fff;
+  font-size:1rem;font-weight:700;display:flex;align-items:center;justify-content:center}
+.plate{min-width:min(90vw,560px);min-height:130px;border:4px dashed var(--teal);border-radius:28px;padding:12px;
+  display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;align-content:center;position:relative;background:#f4fbfa}
+.plate::before{content:"🧺";position:absolute;left:12px;top:6px;font-size:1.6rem;opacity:.7}
+.check{background:var(--ok);color:#fff;font-size:2.4rem;width:96px;height:64px;border-radius:32px;box-shadow:0 5px 0 #3f8a4c}
+
+.seq{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.seqcell{width:84px;height:96px;border-radius:20px;background:var(--card);border:4px solid var(--line);font-size:3rem;font-weight:700;
+  display:flex;align-items:center;justify-content:center}
+.seqcell.blank{border-style:dashed;border-color:var(--coral);color:var(--coral)}
+.row{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap}
+.sign{font-size:3rem;font-weight:700}
+.group{font-size:2.4rem;line-height:1.3;max-width:250px;text-align:center;word-break:break-all}
+.pattern{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:clamp(2.4rem,8vw,3.6rem)}
+.pattern .q{width:1.3em;height:1.3em;border:4px dashed var(--coral);border-radius:16px;color:var(--coral);font-weight:700;
+  display:flex;align-items:center;justify-content:center;font-size:.8em}
+
+.trace-wrap{position:relative;width:var(--s);height:var(--s);background:#fff;border-radius:28px;box-shadow:0 5px 0 var(--line);overflow:hidden}
+.trace-wrap.wide{width:min(94vw,720px);height:auto;aspect-ratio:8/3}
+.trace-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.tools{display:flex;gap:18px}
+.tools .icon-btn{width:70px;height:70px;font-size:2rem}
+.tools .ok-btn{background:var(--ok);color:#fff;box-shadow:0 4px 0 #3f8a4c;width:110px;border-radius:35px}
+.mini-items{font-size:2rem;line-height:1.2;text-align:center;max-width:90vw}
+
+@keyframes wobble{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+.opt.no,.msg.try{animation:wobble .35s}
+.opt.ok{animation:pop .4s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:440px){
+  #app{padding:10px 10px 12px}
+  .choices{gap:10px}
+  .opt{min-width:84px;min-height:84px;padding:8px 10px}
+  .opt.letter,.opt.num{min-width:96px;min-height:96px}
+  .opt.letter{font-size:3.4rem;min-width:80px;padding:8px 6px}
+  .opt.num{font-size:3rem}
+  .opt.wordopt{font-size:1.5rem;letter-spacing:.05em}
+  .seq{gap:6px;flex-wrap:nowrap}
+  .seqcell{width:clamp(52px,16vw,84px);height:76px;font-size:2.4rem;border-radius:14px}
+  .dots{gap:5px}
+  .dot{width:12px;height:12px}
+}
+
+/* espace parent */
+.overlay{position:fixed;inset:0;background:rgba(40,40,60,.55);display:flex;align-items:center;justify-content:center;padding:14px;z-index:10;overflow:auto}
+.card{background:var(--card);border-radius:28px;padding:22px;width:min(94vw,520px);max-height:94vh;overflow:auto;
+  -webkit-user-select:text;user-select:text}
+.card h2{margin:0 0 12px}
+.card label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0;font-size:1.1rem}
+.card select,.card input[type=text],.card input[type=number]{font:inherit;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:#fff;min-width:150px}
+.card input[type=checkbox]{width:26px;height:26px}
+.card .small{font-size:.9rem;opacity:.75;margin-top:14px;line-height:1.4}
+.card .warn{color:#b3501f;font-size:.95rem}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.btn{padding:12px 20px;border-radius:22px;background:var(--soft);font-weight:700;font-size:1.05rem}
+.btn.main{background:var(--teal);color:#fff}
+.gate-q{font-size:2rem;font-weight:700;text-align:center;margin:14px 0}
+.gate-in{width:100%;font-size:1.8rem;text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(() => {
+'use strict';
+
+/* ===== Outils ===== */
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+const sample = (a, n) => shuffle(a).slice(0, n);
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const k in (props || {})) {
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+const store = {
+  mem: {},
+  get(k, d) { try { const v = localStorage.getItem('jm_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return k in this.mem ? this.mem[k] : d; } },
+  set(k, v) { try { localStorage.setItem('jm_' + k, JSON.stringify(v)); } catch (e) { this.mem[k] = v; } }
+};
+
+const settings = Object.assign({ level: 'GS', count: 8, pauseMin: 30, voice: true, sound: true, name: '' }, store.get('settings', {}));
+const saveSettings = () => store.set('settings', settings);
+
+/* ===== Voix et sons ===== */
+const hasSpeech = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+let frVoice = null;
+function loadVoices() {
+  if (!hasSpeech) return;
+  const vs = speechSynthesis.getVoices();
+  frVoice = vs.find(v => v.lang === 'fr-FR') || vs.find(v => v.lang && v.lang.toLowerCase().startsWith('fr')) || null;
+}
+if (hasSpeech) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function say(text) {
+  if (!settings.voice || !hasSpeech || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'fr-FR'; u.rate = 0.85; u.pitch = 1.1;
+  if (frVoice) u.voice = frVoice;
+  setTimeout(() => speechSynthesis.speak(u), 40);
+}
+const stopSpeech = () => { if (hasSpeech) speechSynthesis.cancel(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopSpeech(); });
+
+let audio = null;
+function tone(notes) {
+  if (!settings.sound) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    let t = audio.currentTime;
+    for (const [f, d] of notes) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + d + 0.03);
+      t += d * 0.8;
+    }
+  } catch (e) { /* pas de son, ce n'est pas grave */ }
+}
+const sfx = { ok: () => tone([[523, .18], [659, .18], [784, .3]]), no: () => tone([[330, .28]]) };
+
+/* ===== Contenus ===== */
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const EASY_TRACE = 'ILTEFHOCUVAMNPDBR'.split('');
+const LETTER_SPEECH = { A: 'a', B: 'bé', C: 'cé', D: 'dé', E: 'eu', F: 'effe', G: 'gé', H: 'hache', I: 'i', J: 'ji', K: 'ka', L: 'elle', M: 'emme',
+  N: 'enne', O: 'o', P: 'pé', Q: 'ku', R: 'erre', S: 'esse', T: 'té', U: 'u', V: 'vé', W: 'double vé', X: 'ixe', Y: 'i grec', Z: 'zède' };
+
+const OBJECTS = [
+  { e: '🍎', n: 'pommes' }, { e: '🍓', n: 'fraises' }, { e: '🐟', n: 'poissons' }, { e: '🎈', n: 'ballons' }, { e: '⭐', n: 'étoiles' },
+  { e: '🚗', n: 'voitures' }, { e: '🐥', n: 'poussins' }, { e: '🌸', n: 'fleurs' }, { e: '🍪', n: 'biscuits' }, { e: '🐞', n: 'coccinelles' }
+];
+const de = n => (/^[aeiouyéèêh]/i.test(n) ? "d'" : 'de ') + n;
+
+// p = syllabes (pour l'activité des syllabes) ; nf = mot dont la première lettre ne se prononce pas simplement
+const WORDS = [
+  { e: '🍎', w: 'POMME' }, { e: '🐭', w: 'SOURIS', p: ['sou', 'ris'] }, { e: '🌞', w: 'SOLEIL', p: ['so', 'leil'] },
+  { e: '🐟', w: 'POISSON', p: ['pois', 'son'] }, { e: '🚗', w: 'VOITURE' }, { e: '🍌', w: 'BANANE' }, { e: '🐻', w: 'OURS', p: ['ours'] },
+  { e: '🌙', w: 'LUNE' }, { e: '🏠', w: 'MAISON', p: ['mai', 'son'] }, { e: '🍓', w: 'FRAISE' }, { e: '🐰', w: 'LAPIN', p: ['la', 'pin'] },
+  { e: '🥕', w: 'CAROTTE' }, { e: '🚲', w: 'VÉLO', p: ['vé', 'lo'] }, { e: '🍅', w: 'TOMATE' }, { e: '🐢', w: 'TORTUE' },
+  { e: '🦋', w: 'PAPILLON', p: ['pa', 'pil', 'lon'] }, { e: '🍰', w: 'GÂTEAU', p: ['gâ', 'teau'] }, { e: '🎈', w: 'BALLON', p: ['bal', 'lon'] },
+  { e: '🍇', w: 'RAISIN', p: ['rai', 'sin'] }, { e: '🐦', w: 'OISEAU', p: ['oi', 'seau'] }, { e: '🦆', w: 'CANARD', p: ['ca', 'nard'] },
+  { e: '🔔', w: 'CLOCHE' }, { e: '🛏️', w: 'LIT', p: ['lit'] }, { e: '🌹', w: 'ROSE' }, { e: '🐍', w: 'SERPENT' }, { e: '🐯', w: 'TIGRE' },
+  { e: '🧸', w: 'NOUNOURS', p: ['nou', 'nours'] }, { e: '🎹', w: 'PIANO' }, { e: '🚂', w: 'TRAIN', p: ['train'] }, { e: '🍯', w: 'MIEL', p: ['miel'] },
+  { e: '🦀', w: 'CRABE' }, { e: '🐼', w: 'PANDA', p: ['pan', 'da'] }, { e: '🤖', w: 'ROBOT', p: ['ro', 'bot'] }, { e: '🐺', w: 'LOUP', p: ['loup'] },
+  { e: '🚌', w: 'BUS', p: ['bus'] }, { e: '🐜', w: 'FOURMI', p: ['four', 'mi'] }, { e: '🐬', w: 'DAUPHIN', p: ['dau', 'phin'] },
+  { e: '🐷', w: 'COCHON', p: ['co', 'chon'] }, { e: '🍍', w: 'ANANAS', p: ['a', 'na', 'nas'] }, { e: '🐑', w: 'MOUTON', p: ['mou', 'ton'] },
+  { e: '🐱', w: 'CHAT', p: ['chat'], nf: 1 }, { e: '🐶', w: 'CHIEN', p: ['chien'], nf: 1 },
+  { e: '🍫', w: 'CHOCOLAT', p: ['cho', 'co', 'lat'], nf: 1 }, { e: '🐘', w: 'ÉLÉPHANT', p: ['é', 'lé', 'phant'], nf: 1 }
+];
+
+const SHAPES = [
+  { k: 'rond', svg: c => `<svg viewBox="0 0 100 100" width="84" height="84"><circle cx="50" cy="50" r="44" fill="${c}"/></svg>` },
+  { k: 'carré', svg: c => `<svg viewBox="0 0 100 100" width="84" height="84"><rect x="10" y="10" width="80" height="80" rx="4" fill="${c}"/></svg>` },
+  { k: 'triangle', svg: c => `<svg viewBox="0 0 100 100" width="84" height="84"><polygon points="50,8 94,90 6,90" fill="${c}"/></svg>` },
+  { k: 'rectangle', svg: c => `<svg viewBox="0 0 100 100" width="84" height="84"><rect x="3" y="22" width="94" height="56" rx="4" fill="${c}"/></svg>` }
+];
+const COLORS = [{ n: 'rouge', c: '#e5533d' }, { n: 'bleu', c: '#3b82c4' }, { n: 'vert', c: '#4caf68' }, { n: 'jaune', c: '#f2c230' }, { n: 'orange', c: '#f28b3c' }];
+const PATTERN_SETS = [['🔴', '🔵', '🟢', '🟡'], ['🍎', '🍌', '🍇', '🍓'], ['🐱', '🐶', '🐰', '🐸'], ['🌞', '🌙', '⭐', '☁️']];
+const PRAISE = ['Bravo !', 'Super !', 'Bien joué !', "C'est ça !", 'Très bien !'];
+
+const nameLetters = () => [...new Set(norm(settings.name).replace(/[^A-Z]/g, '').split(''))];
+function pickLetter(pool = ALPHABET) {
+  const nl = nameLetters().filter(l => pool.includes(l));
+  return nl.length && Math.random() < 0.4 ? pick(nl) : pick(pool);
+}
+
+/* ===== Composants communs ===== */
+function choices(api, items, correct, cls = '') {
+  const wrap = h('div', { class: 'choices ' + cls });
+  let tries = 0;
+  const entries = items.map(it => {
+    const b = h('button', { class: 'opt ' + (it.cls || ''), type: 'button', 'aria-label': it.label || it.text || '' });
+    if (it.html) b.innerHTML = it.html; else b.textContent = it.text;
+    b.addEventListener('click', () => {
+      if (api.done) return;
+      if (it.value === correct) { b.classList.add('ok'); api.finish(tries === 0); return; }
+      tries++;
+      b.classList.add('no');
+      if (tries >= 2) {
+        entries.find(x => x.value === correct).el.classList.add('ok');
+        api.finish(false, 'Voilà la bonne réponse. On continue !');
+      } else api.tryAgain();
+    });
+    return { el: b, value: it.value };
+  });
+  entries.forEach(x => wrap.append(x.el));
+  api.stage.append(wrap);
+  return wrap;
+}
+const letterOpts = (t, n, lower = false) =>
+  shuffle([t, ...sample(ALPHABET.filter(l => l !== t), n - 1)]).map(l => ({ value: l, text: lower ? l.toLowerCase() : l, cls: 'letter' }));
+const numberOpts = (t, lo, hi, n = 3) => {
+  const pool = shuffle(range(lo, hi).filter(v => v !== t));
+  return shuffle([t, ...pool.slice(0, n - 1)]).map(v => ({ value: v, text: String(v), cls: 'num' }));
+};
+
+// Zone de tracé : on compare le dessin de l'enfant au modèle (couverture du modèle, peu de débordement).
+// L'ordre et le sens des traits ne sont pas vérifiés.
+function tracer(api, text, wide = false) {
+  const W = wide ? 800 : 400, H = wide ? 300 : 400, FONT = '"Arial Rounded MT Bold","Trebuchet MS",Verdana,Arial,sans-serif';
+  const wrap = h('div', { class: 'trace-wrap' + (wide ? ' wide' : '') });
+  const guide = h('canvas', { width: W, height: H });
+  const ink = h('canvas', { width: W, height: H, 'aria-label': 'Zone de dessin' });
+  wrap.append(guide, ink);
+
+  const gctx = guide.getContext('2d');
+  let size = wide ? 240 : 330;
+  gctx.font = `700 ${size}px ${FONT}`;
+  while (gctx.measureText(text).width > W - 40 && size > 40) { size -= 8; gctx.font = `700 ${size}px ${FONT}`; }
+  gctx.textAlign = 'center'; gctx.textBaseline = 'alphabetic';
+  const m = gctx.measureText(text);
+  const x = W / 2, y = H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  gctx.fillStyle = '#e8eef3'; gctx.fillText(text, x, y);
+  gctx.setLineDash([9, 8]); gctx.lineWidth = 3; gctx.strokeStyle = '#9db2c2'; gctx.strokeText(text, x, y);
+
+  const mc = document.createElement('canvas'); mc.width = W; mc.height = H;
+  const mctx = mc.getContext('2d', { willReadFrequently: true });
+  mctx.font = gctx.font; mctx.textAlign = 'center'; mctx.textBaseline = 'alphabetic';
+  mctx.fillStyle = mctx.strokeStyle = '#000'; mctx.lineWidth = 6;
+  mctx.fillText(text, x, y); mctx.strokeText(text, x, y);
+  const md = mctx.getImageData(0, 0, W, H).data;
+  const mask = new Uint8Array(W * H); let maskN = 0;
+  for (let i = 0; i < W * H; i++) if (md[i * 4 + 3] > 128) { mask[i] = 1; maskN++; }
+
+  const ictx = ink.getContext('2d', { willReadFrequently: true });
+  ictx.lineCap = ictx.lineJoin = 'round'; ictx.strokeStyle = '#f28b6c';
+  ictx.lineWidth = Math.max(14, Math.min(36, size * 0.11));
+  let drawing = false, last = null, used = false, tries = 0;
+  const pos = e => { const r = ink.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+  ink.addEventListener('pointerdown', e => {
+    if (api.done) return;
+    e.preventDefault(); ink.setPointerCapture(e.pointerId);
+    drawing = true; used = true; last = pos(e);
+    ictx.beginPath(); ictx.moveTo(last.x, last.y); ictx.lineTo(last.x + 0.01, last.y); ictx.stroke();
+  });
+  ink.addEventListener('pointermove', e => {
+    if (!drawing) return;
+    const p = pos(e);
+    ictx.beginPath(); ictx.moveTo(last.x, last.y); ictx.lineTo(p.x, p.y); ictx.stroke(); last = p;
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => ink.addEventListener(t, () => { drawing = false; }));
+
+  const clear = () => { ictx.clearRect(0, 0, W, H); used = false; };
+  function evaluate() {
+    const d = ictx.getImageData(0, 0, W, H).data;
+    let inkN = 0, cov = 0, out = 0;
+    for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] > 60) { inkN++; if (mask[i]) cov++; else out++; }
+    return { coverage: maskN ? cov / maskN : 0, outside: inkN ? out / inkN : 1 };
+  }
+  function check() {
+    if (api.done) return;
+    if (!used) { api.tryAgain('Dessine avec ton doigt.'); return; }
+    const r = evaluate();
+    if (r.coverage >= 0.5 && r.outside <= 0.5) { api.finish(tries === 0); return; }
+    tries++;
+    if (tries >= 2) { clear(); api.finish(false, "Tu t'entraînes bien ! On continue."); return; }
+    clear();
+    api.tryAgain('Essaie encore, suis bien le modèle.');
+  }
+
+  const tools = h('div', { class: 'tools' },
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Effacer', onclick: () => { if (!api.done) clear(); } }, '🗑️'),
+    h('button', { class: 'icon-btn ok-btn', type: 'button', 'aria-label': "J'ai fini", onclick: check }, '✓'));
+  api.stage.append(wrap, tools);
+}
+
+/* ===== Activités ===== */
+const ACT = {};
+
+// --- Lecture ---
+ACT.firstLetter = api => {
+  const w = pick(WORDS.filter(x => !x.nf)), t = norm(w.w[0]);
+  api.setPrompt(`Par quelle lettre commence ${w.w.toLowerCase()} ?`, `Par quelle lettre commence « ${w.w.toLowerCase()} » ?`);
+  api.stage.append(h('div', { class: 'pic' }, w.e), h('div', { class: 'word' }, w.w));
+  choices(api, letterOpts(t, api.level === 'GS' ? 4 : 3), t);
+};
+
+ACT.findLetter = api => {
+  const t = pickLetter();
+  api.setPrompt(`Touche la lettre ${LETTER_SPEECH[t]}.`, `Touche la lettre ${t}.`);
+  choices(api, letterOpts(t, api.level === 'GS' ? 4 : 3), t);
+};
+
+ACT.matchCase = api => {
+  const t = pickLetter();
+  api.setPrompt(`Trouve la petite lettre qui va avec la grande lettre ${LETTER_SPEECH[t]}.`, `Trouve la petite lettre qui va avec la grande lettre ${t}.`);
+  api.stage.append(h('div', { class: 'pic word' }, t));
+  choices(api, letterOpts(t, 3, true), t);
+};
+
+ACT.syllables = api => {
+  const w = pick(WORDS.filter(x => x.p)), n = w.p.length;
+  api.setPrompt(`Combien de syllabes dans ${w.w.toLowerCase()} ? Tape-les dans tes mains.`, `Combien de syllabes dans « ${w.w.toLowerCase()} » ?`);
+  api.stage.append(h('div', { class: 'pic' }, w.e), h('div', { class: 'word' }, w.w));
+  const dots = k => '●'.repeat(k).split('').join(' ');
+  choices(api, [1, 2, 3].map(k => ({ value: k, html: `<span style="font-size:2.2rem;letter-spacing:.1em">${dots(k)}</span>`, label: String(k) })), n);
+};
+
+ACT.pickWord = api => {
+  const w = pick(WORDS.filter(x => !x.nf));
+  const others = sample(WORDS.filter(x => !x.nf && norm(x.w[0]) !== norm(w.w[0]) && x.w.length <= w.w.length + 3), 2);
+  api.setPrompt(`Trouve le mot ${w.w.toLowerCase()}.`, `Trouve le mot « ${w.w.toLowerCase()} ».`);
+  api.stage.append(h('div', { class: 'pic' }, w.e));
+  choices(api, shuffle([w, ...others]).map(x => ({ value: x.w, text: x.w, cls: 'wordopt' })), w.w);
+};
+
+// --- Écriture ---
+ACT.traceLetter = api => {
+  const t = pickLetter(api.level === 'GS' ? ALPHABET : EASY_TRACE);
+  api.setPrompt(`Écris la lettre ${LETTER_SPEECH[t]} avec ton doigt, en suivant le modèle.`, `Écris la lettre ${t}.`);
+  tracer(api, t);
+};
+
+ACT.traceNumber = api => {
+  const n = rnd(1, api.level === 'GS' ? 9 : 5), o = pick(OBJECTS);
+  api.setPrompt(`Il y a ${n} ${o.n}. Écris le chiffre ${n} avec ton doigt.`, `Écris le chiffre ${n}.`);
+  api.stage.append(h('div', { class: 'mini-items' }, o.e.repeat(n)));
+  tracer(api, String(n));
+};
+
+ACT.traceName = api => {
+  const t = norm(settings.name).replace(/[^A-Z]/g, '').slice(0, 8);
+  api.setPrompt(`Écris ton prénom : ${settings.name}.`, `Écris ton prénom : ${settings.name}.`);
+  tracer(api, t, true);
+};
+
+// --- Mathématiques ---
+ACT.count = api => {
+  const max = api.level === 'GS' ? 10 : 5, n = rnd(1, max), o = pick(OBJECTS);
+  api.setPrompt(`Combien y a-t-il ${de(o.n)} ? Touche-les pour les compter.`, `Combien y a-t-il ${de(o.n)} ?`);
+  let k = 0;
+  const items = h('div', { class: 'items' });
+  for (let i = 0; i < n; i++) {
+    const b = h('button', { class: 'item', type: 'button', 'aria-label': o.n }, o.e);
+    b.addEventListener('click', () => {
+      if (api.done || b.classList.contains('counted')) return;
+      b.classList.add('counted'); k++;
+      b.append(h('span', { class: 'badge' }, k));
+      say(String(k));
+    });
+    items.append(b);
+  }
+  api.stage.append(items);
+  choices(api, numberOpts(n, 1, Math.min(max + 1, 10)), n);
+};
+
+ACT.give = api => {
+  const n = rnd(2, api.level === 'GS' ? 8 : 5), o = pick(OBJECTS);
+  api.setPrompt(`Mets ${n} ${o.n} dans le panier. Touche-les une par une.`, `Mets ${n} ${o.n} dans le panier.`);
+  const pile = h('div', { class: 'items' }), plate = h('div', { class: 'plate' });
+  const make = () => {
+    const b = h('button', { class: 'item', type: 'button', 'aria-label': o.n }, o.e);
+    b.addEventListener('click', () => { if (!api.done) (b.parentNode === pile ? plate : pile).append(b); });
+    return b;
+  };
+  for (let i = 0; i < 10; i++) pile.append(make());
+  let tries = 0;
+  const ok = h('button', {
+    class: 'check', type: 'button', 'aria-label': 'Valider',
+    onclick: () => {
+      if (api.done) return;
+      const c = plate.children.length;
+      if (c === n) { api.finish(tries === 0); return; }
+      tries++;
+      if (tries >= 2) {
+        while (plate.children.length < n) plate.append(pile.firstElementChild);
+        while (plate.children.length > n) pile.append(plate.lastElementChild);
+        api.finish(false, `Voilà, il y en a ${n}. On continue !`);
+      } else api.tryAgain(c < n ? 'Il en manque encore.' : 'Il y en a trop.');
+    }
+  }, '✓');
+  api.stage.append(pile, plate, ok);
+};
+
+ACT.compare = api => {
+  const gs = api.level === 'GS', top = gs ? 9 : 6, o = pick(OBJECTS);
+  const a = rnd(1, top); let b;
+  do { b = rnd(1, top); } while (b === a || (!gs && Math.abs(a - b) < 2));
+  const more = !gs || Math.random() < 0.65;
+  const correct = more ? (a > b ? 'A' : 'B') : (a < b ? 'A' : 'B');
+  api.setPrompt(`Où y a-t-il ${more ? 'le plus' : 'le moins'} ${de(o.n)} ?`, `Où y a-t-il ${more ? 'le plus' : 'le moins'} ${de(o.n)} ?`);
+  choices(api, [{ value: 'A', html: o.e.repeat(a), cls: 'group', label: 'Groupe de gauche' }, { value: 'B', html: o.e.repeat(b), cls: 'group', label: 'Groupe de droite' }], correct);
+};
+
+ACT.sequence = api => {
+  const gs = api.level === 'GS', maxN = gs ? 10 : 6;
+  const start = rnd(1, maxN - 4), seq = range(start, start + 4);
+  const hide = gs ? rnd(0, 4) : rnd(1, 3), miss = seq[hide];
+  api.setPrompt('Regarde les nombres dans l\'ordre. Quel nombre manque ?', 'Quel nombre manque ?');
+  api.stage.append(h('div', { class: 'seq' }, seq.map((v, i) => h('div', { class: 'seqcell' + (i === hide ? ' blank' : '') }, i === hide ? '?' : String(v)))));
+  const pool = shuffle(range(1, maxN).filter(v => v !== miss)).sort((p, q) => seq.includes(p) - seq.includes(q)).slice(0, 2);
+  choices(api, shuffle([miss, ...pool]).map(v => ({ value: v, text: String(v), cls: 'num' })), miss);
+};
+
+ACT.addition = api => {
+  const a = rnd(1, 5), b = rnd(1, 5), s = a + b, o = pick(OBJECTS);
+  api.setPrompt(`${a} ${o.n} et ${b} ${o.n}. Combien ${de(o.n)} en tout ?`, `${a} + ${b} = ?`);
+  api.stage.append(
+    h('div', { class: 'row' }, h('div', { class: 'group' }, o.e.repeat(a)), h('div', { class: 'sign' }, '+'), h('div', { class: 'group' }, o.e.repeat(b))),
+    h('div', { class: 'word' }, `${a} + ${b} = ?`));
+  choices(api, numberOpts(s, 2, 10), s);
+};
+
+ACT.pattern = api => {
+  const gs = api.level === 'GS';
+  const unit = pick(gs ? ['AB', 'AB', 'AAB', 'ABB', 'ABC'] : ['AB']);
+  const set = sample(pick(PATTERN_SETS), 4), map = { A: set[0], B: set[1], C: set[2] };
+  const full = (unit + unit + unit).split('').map(c => map[c]);
+  const shown = full.slice(0, unit.length * 2 + unit.length - 1), answer = full[shown.length];
+  api.setPrompt('Regarde bien la suite. Qu\'est-ce qui vient après ?', 'Qu\'est-ce qui vient après ?');
+  api.stage.append(h('div', { class: 'pattern' }, shown.map(e => h('span', {}, e)), h('span', { class: 'q' }, '?')));
+  const used = [...new Set(unit.split('').map(c => map[c]))];
+  const opts = [...used, ...set.filter(e => !used.includes(e))].slice(0, Math.max(3, used.length));
+  choices(api, shuffle(opts).map(e => ({ value: e, text: e })), answer);
+};
+
+ACT.shapes = api => {
+  const gs = api.level === 'GS', kinds = gs ? SHAPES : SHAPES.slice(0, 3);
+  const t = { s: pick(kinds), c: pick(COLORS) };
+  let opts;
+  if (gs) {
+    const [s2, s3] = sample(kinds.filter(k => k !== t.s), 2);
+    const [c2, c3] = sample(COLORS.filter(c => c !== t.c), 2);
+    opts = [t, { s: t.s, c: c2 }, { s: s2, c: t.c }, { s: s3, c: c3 }];
+  } else {
+    const ss = sample(kinds.filter(k => k !== t.s), 2), cs = sample(COLORS, 2);
+    opts = [t, { s: ss[0], c: cs[0] }, { s: ss[1], c: cs[1] }];
+  }
+  const id = o => o.s.k + '-' + o.c.n;
+  const txt = gs ? `Touche le ${t.s.k} ${t.c.n}.` : `Touche le ${t.s.k}.`;
+  api.setPrompt(txt, txt);
+  choices(api, shuffle(opts).map(o => ({ value: id(o), html: o.s.svg(o.c.c), label: `${o.s.k} ${o.c.n}` })), id(t));
+};
+
+/* ===== Séance ===== */
+const poolL = lvl => lvl === 'GS' ? ['firstLetter', 'findLetter', 'matchCase', 'syllables', 'pickWord'] : ['firstLetter', 'findLetter'];
+const poolE = () => ['traceLetter', 'traceNumber', ...(norm(settings.name).replace(/[^A-Z]/g, '') ? ['traceName'] : [])];
+const poolM = lvl => ['count', 'give', 'compare', 'sequence', 'pattern', 'shapes', ...(lvl === 'GS' ? ['addition'] : [])];
+
+function buildSession(n, lvl) {
+  const plan = { 6: [2, 2, 2], 8: [3, 2, 3], 12: [4, 3, 5] }[n] || [3, 2, 3];
+  const pools = { L: poolL(lvl), E: poolE(), M: poolM(lvl) };
+  const make = (d, k) => {
+    const out = []; let deck = [];
+    while (out.length < k) { if (!deck.length) deck = shuffle(pools[d]); out.push({ d, type: deck.pop() }); }
+    return out;
+  };
+  let items = [...make('L', plan[0]), ...make('E', plan[1]), ...make('M', plan[2])];
+  for (let t = 0; t < 200; t++) {
+    items = shuffle(items);
+    if (items.every((x, i) => i === 0 || (x.d !== items[i - 1].d && x.type !== items[i - 1].type))) break;
+  }
+  return items;
+}
+
+const app = document.getElementById('app');
+const mount = (...nodes) => { app.innerHTML = ''; nodes.forEach(n => n && app.append(n)); };
+let session = null, actToken = 0;
+
+function startSession() {
+  stopSpeech();
+  store.set('lastEnd', 0);
+  session = { list: buildSession(settings.count, settings.level), i: 0 };
+  showActivity();
+}
+
+function showActivity() {
+  const token = ++actToken, spec = session.list[session.i], last = session.i === session.list.length - 1;
+  const caption = h('div', { class: 'caption', 'aria-live': 'polite' });
+  const stage = h('div', { class: 'stage' });
+  const msg = h('div', { class: 'msg', role: 'status' });
+  const next = h('button', { class: 'next hidden', type: 'button', onclick: advance }, last ? 'Terminer ✓' : 'Suivant ➜');
+  const api = {
+    stage, level: settings.level, done: false, spoken: '',
+    setPrompt(spoken, shown) {
+      api.spoken = spoken; caption.textContent = shown || spoken;
+      setTimeout(() => { if (!api.done && actToken === token) say(spoken); }, 350);
+    },
+    finish(first, custom) {
+      if (api.done) return;
+      api.done = true; sfx.ok();
+      const text = first ? pick(PRAISE) : (custom || "C'est bien, on continue !");
+      msg.textContent = text; msg.className = 'msg ok'; say(text);
+      stage.classList.add('solved');
+      next.classList.remove('hidden');
+    },
+    tryAgain(text) {
+      if (api.done) return;
+      sfx.no();
+      msg.className = 'msg'; void msg.offsetWidth;
+      msg.textContent = text || 'Essaie encore !'; msg.className = 'msg try';
+      say(text || 'Essaie encore.');
+    }
+  };
+  function advance() {
+    if (actToken !== token) return;
+    stopSpeech();
+    session.i++;
+    if (session.i >= session.list.length) endScreen(); else showActivity();
+  }
+  const dots = h('div', { class: 'dots', 'aria-label': `Activité ${session.i + 1} sur ${session.list.length}` },
+    session.list.map((_, i) => h('span', { class: 'dot' + (i < session.i ? ' done' : i === session.i ? ' now' : '') })));
+  const top = h('div', { class: 'top' },
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Arrêter', onclick: () => { stopSpeech(); endScreen(); } }, '🏠'),
+    dots,
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Réécouter la consigne', onclick: () => say(api.spoken) }, '🔊'));
+  mount(top, caption, stage, msg, h('div', { class: 'bottom' }, next));
+  try { ACT[spec.type](api); } catch (e) { console.error('Activité ignorée', spec.type, e); advance(); }
+}
+
+/* ===== Écrans ===== */
+const parentButton = () => h('button', { class: 'parent-btn', type: 'button', 'aria-label': 'Espace parent', onclick: parentGate }, '⚙️');
+const playButton = () => h('button', { class: 'play', type: 'button', 'aria-label': 'Jouer', onclick: startSession }, '▶');
+const pauseLeftMs = () => { const e = store.get('lastEnd', 0); return e ? Math.max(0, e + settings.pauseMin * 60000 - Date.now()) : 0; };
+const who = () => settings.name.trim();
+
+function homeScreen() {
+  mount(h('div', { class: 'center' },
+    h('div', { class: 'mascot' }, '🦊'),
+    h('h1', {}, who() ? `Bonjour ${who()} !` : 'Bonjour !'),
+    h('p', {}, 'On joue un petit peu ?'),
+    playButton()), parentButton());
+}
+
+function pauseScreen() {
+  mount(h('div', { class: 'center' },
+    h('div', { class: 'mascot' }, '🌙'),
+    h('h1', {}, 'On fait une pause'),
+    h('p', {}, 'Le jeu se repose. On rejoue plus tard !')), parentButton());
+}
+
+function endScreen() {
+  store.set('lastEnd', Date.now());
+  const msg = who() ? `Bravo ${who()} ! C'est fini pour aujourd'hui. À bientôt !` : "Bravo ! C'est fini pour aujourd'hui. À bientôt !";
+  setTimeout(() => say(msg), 300);
+  mount(h('div', { class: 'center' },
+    h('div', { class: 'mascot' }, '😴'),
+    h('h1', {}, 'Bravo !'),
+    h('p', {}, "C'est fini pour aujourd'hui. À bientôt !"),
+    settings.pauseMin === 0 ? playButton() : null), parentButton());
+}
+
+function routeStart() { if (pauseLeftMs() > 0) pauseScreen(); else homeScreen(); }
+
+/* ===== Espace parent ===== */
+function overlay(card) {
+  const o = h('div', { class: 'overlay' }, card);
+  document.body.append(o);
+  return o;
+}
+
+function parentGate() {
+  const a = rnd(6, 9), b = rnd(6, 9);
+  const input = h('input', { class: 'gate-in', type: 'number', inputmode: 'numeric', 'aria-label': 'Réponse' });
+  const err = h('div', { class: 'warn', role: 'alert' });
+  let o;
+  const close = () => o.remove();
+  const submit = () => { if (Number(input.value) === a * b) { close(); parentPanel(); } else { err.textContent = 'Ce n\'est pas la bonne réponse.'; input.value = ''; } };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  o = overlay(h('div', { class: 'card' },
+    h('h2', {}, 'Espace réservé aux grands'),
+    h('div', {}, 'Pour entrer, résolvez ce calcul :'),
+    h('div', { class: 'gate-q' }, `${a} × ${b} = ?`), input, err,
+    h('div', { class: 'btns' }, h('button', { class: 'btn main', type: 'button', onclick: submit }, 'Valider'), h('button', { class: 'btn', type: 'button', onclick: close }, 'Annuler'))));
+  input.focus();
+}
+
+function parentPanel() {
+  loadVoices();
+  const sel = (opts, cur) => { const s = h('select'); opts.forEach(([v, l]) => s.append(h('option', { value: v, selected: String(v) === String(cur) }, l))); return s; };
+  const level = sel([['MS', 'Moyenne section'], ['GS', 'Grande section']], settings.level);
+  const count = sel([[6, '6 activités (≈ 4 min)'], [8, '8 activités (≈ 5 min)'], [12, '12 activités (≈ 8 min)']], settings.count);
+  const pause = sel([[0, 'Aucune'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 heure'], [120, '2 heures']], settings.pauseMin);
+  const voice = h('input', { type: 'checkbox', checked: settings.voice });
+  const sound = h('input', { type: 'checkbox', checked: settings.sound });
+  const name = h('input', { type: 'text', maxlength: 10, value: settings.name, placeholder: 'facultatif' });
+  let o;
+  const close = () => { o.remove(); routeStart(); };
+  const save = () => {
+    Object.assign(settings, { level: level.value, count: Number(count.value), pauseMin: Number(pause.value), voice: voice.checked, sound: sound.checked, name: name.value.trim() });
+    saveSettings();
+  };
+  const left = pauseLeftMs();
+  o = overlay(h('div', { class: 'card' },
+    h('h2', {}, 'Espace parent'),
+    h('label', {}, 'Niveau', level),
+    h('label', {}, "Durée d'une séance", count),
+    h('label', {}, 'Pause entre deux séances', pause),
+    h('label', {}, 'Voix (lit les consignes)', voice),
+    h('label', {}, 'Sons', sound),
+    h('label', {}, "Prénom de l'enfant", name),
+    hasSpeech && !frVoice ? h('div', { class: 'warn' }, "⚠️ Aucune voix française détectée sur cet appareil : les consignes ne seront pas lues correctement. Installez une voix française dans les réglages du système.") : null,
+    left > 0 ? h('div', { class: 'small' }, `Prochaine séance possible dans ${Math.ceil(left / 60000)} min.`) : null,
+    h('div', { class: 'btns' },
+      h('button', { class: 'btn main', type: 'button', onclick: () => { save(); close(); } }, 'Enregistrer'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { save(); o.remove(); startSession(); } }, 'Lancer une séance maintenant'),
+      h('button', { class: 'btn', type: 'button', onclick: close }, 'Fermer')),
+    h('div', { class: 'small' }, "Conçu pour rester calme : séance courte, pas de score, pas de chronomètre, pas de récompense aléatoire, aucune perte en cas d'erreur, puis une pause. Les réglages restent sur cet appareil. Le tracé des lettres est comparé au modèle, mais le sens des traits n'est pas vérifié : n'hésitez pas à montrer le geste.")));
+}
+
+routeStart();
+})();
+</script>
+</body>
+</html>
