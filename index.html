@@ -697,16 +697,24 @@ ACT.compareNum = api => {
   choices(api, shuffle(vals).map(v => ({ value: v, text: String(v), cls: 'num' })), big ? vals[2] : vals[0]);
 };
 
+// Les points se suivent sur le contour. Moyenne section : 6 points maximum.
 const DOT_SHAPES = [
+  { n: 'un triangle', pts: [[50, 8], [92, 90], [8, 90]] },
+  { n: 'un carré', pts: [[18, 18], [82, 18], [82, 82], [18, 82]] },
+  { n: 'un rectangle', pts: [[8, 24], [92, 24], [92, 76], [8, 76]] },
   { n: 'un losange', pts: [[50, 6], [94, 50], [50, 94], [6, 50]] },
+  { n: 'un cerf-volant', pts: [[50, 6], [86, 36], [50, 94], [14, 36]] },
   { n: 'une maison', pts: [[50, 6], [94, 44], [80, 94], [20, 94], [6, 44]] },
   { n: 'un hexagone', pts: [[26, 8], [74, 8], [96, 50], [74, 92], [26, 92], [4, 50]] },
+  { n: 'une flèche', pts: [[50, 6], [96, 46], [66, 46], [66, 94], [34, 94], [34, 46], [4, 46]] },
+  { n: 'une fusée', pts: [[50, 4], [70, 32], [70, 70], [92, 94], [8, 94], [30, 70], [30, 32]] },
+  { n: 'un cœur', pts: [[50, 32], [28, 8], [6, 34], [22, 66], [50, 94], [78, 66], [94, 34], [72, 8]] },
   { n: 'une étoile', pts: Array.from({ length: 10 }, (_, i) => { const a = (-90 + 36 * i) * Math.PI / 180, r = i % 2 ? 22 : 46; return [50 + r * Math.cos(a), 54 + r * Math.sin(a)]; }) }
 ];
 
 // Relier les points dans l'ordre : trois erreurs et le dessin se termine tout seul.
 ACT.connect = api => {
-  const gs = api.level === 'GS', shape = pick(gs ? DOT_SHAPES : DOT_SHAPES.slice(0, 3)), N = shape.pts.length;
+  const gs = api.level === 'GS', shape = pick(DOT_SHAPES.filter(s => gs || s.pts.length <= 6)), N = shape.pts.length;
   const k0 = rnd(0, N - 1), dir = Math.random() < 0.5 ? 1 : -1;
   const pts = shape.pts.map((_, i) => shape.pts[(((k0 + dir * i) % N) + N) % N]);
   const X = v => 12 + v * 0.76;
