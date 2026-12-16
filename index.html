@@ -87,13 +87,41 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 .pattern .q{width:1.3em;height:1.3em;border:4px dashed var(--coral);border-radius:16px;color:var(--coral);font-weight:700;
   display:flex;align-items:center;justify-content:center;font-size:.8em}
 
-.trace-wrap{position:relative;width:var(--s);height:var(--s);background:#fff;border-radius:28px;box-shadow:0 5px 0 var(--line);overflow:hidden}
+.trace-wrap,.board{position:relative;width:var(--s);height:var(--s);background:#fff;border-radius:28px;box-shadow:0 5px 0 var(--line);overflow:hidden}
 .trace-wrap.wide{width:min(94vw,720px);height:auto;aspect-ratio:8/3}
-.trace-wrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.trace-wrap canvas,.board canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .tools{display:flex;gap:18px}
 .tools .icon-btn{width:70px;height:70px;font-size:2rem}
 .tools .ok-btn{background:var(--ok);color:#fff;box-shadow:0 4px 0 #3f8a4c;width:110px;border-radius:35px}
 .mini-items{font-size:2rem;line-height:1.2;text-align:center;max-width:90vw}
+
+/* logique, comparaison, espace */
+.opt{position:relative}
+.choices.bottom{align-items:flex-end}
+.choices.col{flex-direction:column;flex-wrap:nowrap;width:min(88vw,520px)}
+.choices.grid{display:grid;grid-template-columns:repeat(var(--cols),auto);justify-content:center}
+.opt.sizeopt{min-width:0;min-height:0;padding:6px 12px;line-height:1}
+.opt.cell{min-width:84px;min-height:84px;font-size:3rem;padding:6px 8px}
+.opt.bar{width:100%;min-height:68px;padding:14px 16px;justify-content:flex-start}
+.opt.bar i{display:block;height:30px;border-radius:15px}
+.opt.shade{font-size:4.6rem;min-width:110px;min-height:110px}
+.stage.solved .shade span{filter:none!important;opacity:1!important}
+.word.model{padding:10px 26px;border-radius:24px;background:var(--card);border:4px solid var(--line)}
+.dotpt{position:absolute;width:16%;height:16%;min-width:44px;min-height:44px;transform:translate(-50%,-50%);border-radius:50%;
+  background:#fff;border:4px solid var(--teal);font-weight:700;font-size:clamp(1.2rem,5vw,1.9rem);display:flex;align-items:center;justify-content:center;padding:0}
+.dotpt.done{background:var(--teal);color:#fff}
+.dotpt.hint{border-color:var(--sun);box-shadow:0 0 0 6px rgba(246,200,95,.55)}
+.dotpt.wob{animation:wobbleC .35s}
+@keyframes wobbleC{0%,100%{transform:translate(-50%,-50%)}25%{transform:translate(calc(-50% - 6px),-50%)}75%{transform:translate(calc(-50% + 6px),-50%)}}
+.mem{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:12px;width:min(92vw,460px)}
+.mcard{aspect-ratio:1;border-radius:22px;background:var(--teal);border:4px solid var(--teal-d);font-size:clamp(2.2rem,10vw,3.4rem);color:#fff;
+  display:flex;align-items:center;justify-content:center;padding:0}
+.mcard .mback{display:none}
+.mcard.up{background:#fff;border-color:var(--line)}
+.mcard.up .mfront{display:none}
+.mcard.up .mback{display:inline}
+.mcard.found{background:#e8f6ea;border-color:var(--ok)}
 
 @keyframes wobble{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
@@ -104,6 +132,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
   #app{padding:10px 10px 12px}
   .choices{gap:10px}
   .opt{min-width:84px;min-height:84px;padding:8px 10px}
+  .opt.cell{min-width:68px;min-height:68px;font-size:2.4rem;padding:4px}
+  .opt.shade{font-size:3.6rem;min-width:88px;min-height:88px}
+  .choices.grid{gap:10px}
+  .mem{gap:8px}
   .opt.letter,.opt.num{min-width:96px;min-height:96px}
   .opt.letter{font-size:3.4rem;min-width:80px;padding:8px 6px}
   .opt.num{font-size:3rem}
@@ -525,20 +557,295 @@ ACT.shapes = api => {
   choices(api, shuffle(opts).map(o => ({ value: id(o), html: o.s.svg(o.c.c), label: `${o.s.k} ${o.c.n}` })), id(t));
 };
 
-/* ===== Séance ===== */
-const poolL = lvl => lvl === 'GS' ? ['firstLetter', 'findLetter', 'matchCase', 'syllables', 'pickWord'] : ['firstLetter', 'findLetter'];
-const poolE = () => ['traceLetter', 'traceNumber', ...(norm(settings.name).replace(/[^A-Z]/g, '') ? ['traceName'] : [])];
-const poolM = lvl => ['count', 'give', 'compare', 'sequence', 'pattern', 'shapes', ...(lvl === 'GS' ? ['addition'] : [])];
+// --- Lecture : discrimination visuelle ---
+ACT.sameWord = api => {
+  const gs = api.level === 'GS', w = pick(WORDS).w;
+  const near = s => { const i = rnd(0, s.length - 1); let c; do { c = pick(ALPHABET); } while (c === s[i]); return s.slice(0, i) + c + s.slice(i + 1); };
+  const others = sample(WORDS.filter(x => x.w[0] !== w[0]).map(x => x.w), gs ? 1 : 2);
+  const opts = gs ? [w, near(w), ...others] : [w, ...others];
+  api.setPrompt('Trouve le mot qui est exactement pareil.', 'Trouve le même mot.');
+  api.stage.append(h('div', { class: 'word model' }, w));
+  choices(api, shuffle(opts).map(x => ({ value: x, text: x, cls: 'wordopt' })), w);
+};
 
-function buildSession(n, lvl) {
-  const plan = { 6: [2, 2, 2], 8: [3, 2, 3], 12: [4, 3, 5] }[n] || [3, 2, 3];
-  const pools = { L: poolL(lvl), E: poolE(), M: poolM(lvl) };
-  const make = (d, k) => {
-    const out = []; let deck = [];
-    while (out.length < k) { if (!deck.length) deck = shuffle(pools[d]); out.push({ d, type: deck.pop() }); }
+// --- Maths : nombres et suites ---
+ACT.compareNum = api => {
+  const big = Math.random() < 0.6, vals = sample(range(1, 10), 3).sort((p, q) => p - q);
+  const txt = `Touche le plus ${big ? 'grand' : 'petit'} nombre.`;
+  api.setPrompt(txt, txt);
+  choices(api, shuffle(vals).map(v => ({ value: v, text: String(v), cls: 'num' })), big ? vals[2] : vals[0]);
+};
+
+const DOT_SHAPES = [
+  { n: 'un losange', pts: [[50, 6], [94, 50], [50, 94], [6, 50]] },
+  { n: 'une maison', pts: [[50, 6], [94, 44], [80, 94], [20, 94], [6, 44]] },
+  { n: 'un hexagone', pts: [[26, 8], [74, 8], [96, 50], [74, 92], [26, 92], [4, 50]] },
+  { n: 'une étoile', pts: Array.from({ length: 10 }, (_, i) => { const a = (-90 + 36 * i) * Math.PI / 180, r = i % 2 ? 22 : 46; return [50 + r * Math.cos(a), 54 + r * Math.sin(a)]; }) }
+];
+
+// Relier les points dans l'ordre : trois erreurs et le dessin se termine tout seul.
+ACT.connect = api => {
+  const gs = api.level === 'GS', shape = pick(gs ? DOT_SHAPES : DOT_SHAPES.slice(0, 3)), N = shape.pts.length;
+  const k0 = rnd(0, N - 1), dir = Math.random() < 0.5 ? 1 : -1;
+  const pts = shape.pts.map((_, i) => shape.pts[(((k0 + dir * i) % N) + N) % N]);
+  const X = v => 12 + v * 0.76;
+  const txt = `Relie les points dans l'ordre, du 1 au ${N}.`;
+  api.setPrompt(txt, `Relie les points, du 1 au ${N}.`);
+  const wrap = h('div', { class: 'board' });
+  wrap.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><polygon fill="none"/><polyline fill="none" stroke="#f28b6c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const poly = wrap.querySelector('polygon'), line = wrap.querySelector('polyline');
+  const xy = list => list.map(p => `${X(p[0])},${X(p[1])}`).join(' ');
+  let next = 0, wrong = 0;
+  const btns = pts.map((p, i) => {
+    const b = h('button', { class: 'dotpt', type: 'button', 'aria-label': String(i + 1), style: `left:${X(p[0])}%;top:${X(p[1])}%` }, String(i + 1));
+    b.addEventListener('click', () => tap(i));
+    wrap.append(b);
+    return b;
+  });
+  function reach(i) {
+    btns[i].classList.remove('hint'); btns[i].classList.add('done');
+    next = i + 1;
+    line.setAttribute('points', xy(pts.slice(0, next)));
+    if (next < N) return;
+    line.setAttribute('points', xy([...pts, pts[0]]));
+    poly.setAttribute('points', xy(pts)); poly.setAttribute('fill', '#ffe7a8');
+    api.finish(wrong === 0, `${wrong === 0 ? 'Bravo ! ' : ''}C'est ${shape.n} !`);
+  }
+  function tap(i) {
+    if (api.done || i < next) return;
+    if (i === next) { reach(i); if (!api.done) say(String(i + 1)); return; }
+    wrong++;
+    btns[i].classList.remove('wob'); void btns[i].offsetWidth; btns[i].classList.add('wob');
+    if (wrong >= 3) { while (next < N) reach(next); return; }
+    if (wrong === 2) btns[next].classList.add('hint');
+    api.tryAgain(`Cherche le ${next + 1}.`);
+  }
+  api.stage.append(wrap);
+};
+
+// --- Logique, comparaison, espace ---
+const SIZE_CSS = ['min(2.8rem,9vw)', 'min(4.4rem,14vw)', 'min(6.4rem,21vw)', 'min(8.2rem,27vw)'];
+const sizeIdx = gs => gs ? sample([0, 1, 2, 3], 3).sort((p, q) => p - q) : [0, 2, 3];
+const sizedHtml = (e, i) => `<span style="font-size:${SIZE_CSS[i]}">${e}</span>`;
+const BAR_COLORS = ['#e5533d', '#3b82c4', '#4caf68', '#f2c230', '#f28b3c', '#9b6bc9'];
+const CATS = {
+  fruits: ['🍎', '🍌', '🍓', '🍇', '🍒', '🍍'],
+  animaux: ['🐶', '🐱', '🐰', '🐻', '🐼', '🦁'],
+  véhicules: ['🚗', '🚌', '🚲', '🚂', '✈️', '🚁']
+};
+const ODD_PAIRS = [['🐶', '🐱'], ['🍎', '🍌'], ['⭐', '🌙'], ['🚗', '🚲'], ['🌸', '🌳'], ['🐟', '🐦'], ['🔴', '🔵'], ['🐰', '🐢']];
+const ODD_PAIRS_GS = [['🍎', '🍓'], ['🐱', '🐯'], ['🔵', '🟣'], ['🐭', '🐹'], ['🍋', '🍌'], ['🟦', '🟪'], ['🐶', '🐺']];
+const SHADOWS = ['🐘', '🐢', '🦆', '🐟', '🦋', '🍌', '🚗', '🌳', '🏠', '🦀', '🐧', '🎈', '🔔', '🍄', '🐍', '🦒', '⭐', '🌙', '🚲', '✈️'];
+const MEM_FACES = ['🐶', '🐱', '🐰', '🐻', '🍎', '🍌', '🚗', '⭐', '🌸', '🐟', '🦆', '🍓'];
+const MAZE_THEMES = [
+  { a: '🐭', b: '🧀', who: 'la souris', what: 'le fromage' }, { a: '🐰', b: '🥕', who: 'le lapin', what: 'la carotte' },
+  { a: '🐝', b: '🌸', who: "l'abeille", what: 'la fleur' }, { a: '🐶', b: '🦴', who: 'le chien', what: "l'os" },
+  { a: '🐒', b: '🍌', who: 'le singe', what: 'la banane' }, { a: '🐻', b: '🍯', who: "l'ours", what: 'le miel' }
+];
+
+ACT.biggest = api => {
+  const gs = api.level === 'GS', big = !gs || Math.random() < 0.6, o = pick(OBJECTS), idx = sizeIdx(gs);
+  const txt = `Touche le plus ${big ? 'grand' : 'petit'}.`;
+  api.setPrompt(txt, txt);
+  choices(api, shuffle(idx).map(i => ({ value: i, html: sizedHtml(o.e, i), label: 'Image', cls: 'sizeopt' })), big ? idx[idx.length - 1] : idx[0], 'bottom');
+};
+
+ACT.longest = api => {
+  const gs = api.level === 'GS', long = Math.random() < (gs ? 0.5 : 0.7);
+  const lens = gs ? sample([28, 42, 56, 70, 84, 96], 4) : sample([30, 62, 94], 3), cols = sample(BAR_COLORS, lens.length);
+  const txt = `Touche le plus ${long ? 'long' : 'court'}.`;
+  api.setPrompt(txt, txt);
+  choices(api, lens.map((l, i) => ({ value: l, html: `<i style="width:${l}%;background:${cols[i]}"></i>`, label: 'Ruban', cls: 'bar' })),
+    long ? Math.max(...lens) : Math.min(...lens), 'col');
+};
+
+ACT.order = api => {
+  const gs = api.level === 'GS', asc = !gs || Math.random() < 0.6, o = pick(OBJECTS), idx = sizeIdx(gs);
+  const expected = asc ? idx.slice() : idx.slice().reverse();
+  const txt = asc ? 'Touche du plus petit au plus grand.' : 'Touche du plus grand au plus petit.';
+  api.setPrompt(txt, txt);
+  const wrap = h('div', { class: 'choices bottom' }), btns = new Map();
+  let k = 0, tries = 0;
+  const mark = i => { const b = btns.get(i); b.classList.add('ok'); b.append(h('span', { class: 'badge' }, expected.indexOf(i) + 1)); };
+  shuffle(idx).forEach(i => {
+    const b = h('button', { class: 'opt sizeopt', type: 'button', 'aria-label': 'Image' });
+    b.innerHTML = sizedHtml(o.e, i);
+    b.addEventListener('click', () => {
+      if (api.done || b.classList.contains('ok')) return;
+      if (i === expected[k]) { mark(i); k++; if (k === expected.length) api.finish(tries === 0); return; }
+      tries++;
+      if (tries >= 2) {
+        expected.forEach(j => { if (!btns.get(j).classList.contains('ok')) mark(j); });
+        api.finish(false, 'Voilà le bon ordre. On continue !');
+      } else api.tryAgain();
+    });
+    btns.set(i, b); wrap.append(b);
+  });
+  api.stage.append(wrap);
+};
+
+ACT.oddOne = api => {
+  const gs = api.level === 'GS', byCategory = gs && Math.random() < 0.5;
+  let items, oddIdx, cols;
+  if (byCategory) {
+    const [ca, cb] = sample(Object.keys(CATS), 2), x = pick(CATS[cb]);
+    items = shuffle([...sample(CATS[ca], 3), x]); oddIdx = items.indexOf(x); cols = 2;
+    api.setPrompt("Trouve l'intrus : celui qui n'est pas comme les autres.", "Trouve l'intrus.");
+  } else {
+    const pair = pick(gs ? ODD_PAIRS_GS : ODD_PAIRS), [a, b] = Math.random() < 0.5 ? pair : [pair[1], pair[0]], n = gs ? 8 : 6;
+    oddIdx = rnd(0, n - 1); items = Array.from({ length: n }, (_, i) => i === oddIdx ? b : a); cols = gs ? 4 : 3;
+    api.setPrompt("Trouve celui qui n'est pas pareil que les autres.", 'Trouve celui qui est différent.');
+  }
+  const wrap = choices(api, items.map((e, i) => ({ value: i, text: e, cls: 'cell', label: 'Image' })), oddIdx, 'grid');
+  wrap.style.setProperty('--cols', cols);
+};
+
+ACT.shadow = api => {
+  const t = pick(SHADOWS), opts = shuffle([t, ...sample(SHADOWS.filter(x => x !== t), 2)]);
+  api.setPrompt("Touche l'ombre qui va avec l'image.", "Touche l'ombre de l'image.");
+  api.stage.append(h('div', { class: 'pic' }, t));
+  choices(api, opts.map(e => ({ value: e, html: `<span style="filter:brightness(0);opacity:.8">${e}</span>`, label: 'Ombre', cls: 'shade' })), t);
+};
+
+// Memory : les cartes sont montrées 3 secondes au début, puis retournées. Trop d'essais et on regarde ensemble.
+ACT.memory = api => {
+  const gs = api.level === 'GS', pairs = gs ? 4 : 3, limit = gs ? 8 : 6;
+  const faces = sample(MEM_FACES, pairs), deck = shuffle([...faces, ...faces]);
+  api.setPrompt('Retrouve les paires : deux images pareilles. Regarde bien !', 'Retrouve les images pareilles.');
+  const grid = h('div', { class: 'mem' });
+  grid.style.setProperty('--cols', gs ? 4 : 3);
+  let picked = [], misses = 0, found = 0, locked = true;
+  const up = c => c.el.classList.add('up'), down = c => c.el.classList.remove('up');
+  const cards = deck.map(face => {
+    const el = h('button', { class: 'mcard up', type: 'button', 'aria-label': 'Carte' }, h('span', { class: 'mfront' }, '✨'), h('span', { class: 'mback' }, face));
+    const c = { el, face };
+    el.addEventListener('click', () => flip(c));
+    grid.append(el);
+    return c;
+  });
+  function flip(c) {
+    if (locked || api.done || c.el.classList.contains('up')) return;
+    up(c); picked.push(c);
+    if (picked.length < 2) return;
+    const [a, b] = picked; picked = [];
+    if (a.face === b.face) {
+      a.el.classList.add('found'); b.el.classList.add('found');
+      if (++found === pairs) api.finish(true);
+      return;
+    }
+    misses++; locked = true;
+    setTimeout(() => {
+      if (!api.live()) return;
+      if (misses >= limit) { cards.forEach(up); api.finish(false, 'On regarde ensemble. Bien essayé !'); return; }
+      down(a); down(b); locked = false;
+    }, 1000);
+  }
+  api.stage.append(grid);
+  setTimeout(() => { if (api.live()) { cards.forEach(down); locked = false; } }, 3000);
+};
+
+// Labyrinthe : le doigt suit le chemin cellule par cellule, les murs ne se traversent pas.
+ACT.maze = api => {
+  const gs = api.level === 'GS', n = gs ? 7 : 5, S = 400, m = 8, cs = (S - 2 * m) / n, th = pick(MAZE_THEMES);
+  const id = (r, c) => r * n + c, pk = (p, q) => Math.min(p, q) * 1000 + Math.max(p, q);
+  const startCol = Math.random() < 0.5 ? 0 : n - 1, start = id(0, startCol), goal = id(n - 1, n - 1 - startCol);
+  const around = i => { const r = Math.floor(i / n), c = i % n; return [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && y < n && x >= 0 && x < n).map(([y, x]) => id(y, x)); };
+  // « Growing tree » : un mélange de longs couloirs et d'impasses, donc un chemin sinueux avec des choix à faire.
+  const carve = () => {
+    const out = new Set(), seen = new Uint8Array(n * n), active = [rnd(0, n * n - 1)], bias = 0.5 + Math.random() * 0.35;
+    seen[active[0]] = 1;
+    while (active.length) {
+      const k = Math.random() < bias ? active.length - 1 : rnd(0, active.length - 1), cur = active[k];
+      const nb = around(cur).filter(j => !seen[j]);
+      if (!nb.length) { active.splice(k, 1); continue; }
+      const j = pick(nb);
+      seen[j] = 1; out.add(pk(cur, j)); active.push(j);
+    }
     return out;
   };
-  let items = [...make('L', plan[0]), ...make('E', plan[1]), ...make('M', plan[2])];
+  // Score = longueur de la solution + carrefours rencontrés sur le chemin ; on garde le plus difficile sur 60 essais.
+  const score = set => {
+    const prev = new Map([[start, -1]]), queue = [start];
+    for (let q = 0; q < queue.length && !prev.has(goal); q++) around(queue[q]).forEach(j => { if (!prev.has(j) && set.has(pk(queue[q], j))) { prev.set(j, queue[q]); queue.push(j); } });
+    let len = 0, forks = 0;
+    for (let c = goal; c !== -1; c = prev.get(c)) { len++; if (around(c).filter(j => set.has(pk(c, j))).length >= 3) forks++; }
+    return len + 2 * forks;
+  };
+  let open = carve(), best = score(open);
+  for (let t = 1; t < 60; t++) { const cand = carve(), s = score(cand); if (s > best) { best = s; open = cand; } }
+  const P = v => m + v * cs, centre = i => [P(i % n) + cs / 2, P(Math.floor(i / n)) + cs / 2];
+  const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  api.setPrompt(`Aide ${th.who} à trouver ${th.what}. Glisse ton doigt dans le labyrinthe.`, `Aide ${th.who} à trouver ${th.what}.`);
+
+  const wrap = h('div', { class: 'board maze' });
+  const base = h('canvas', { width: S, height: S }), top = h('canvas', { width: S, height: S, 'aria-label': 'Labyrinthe' });
+  wrap.append(base, top);
+  const b = base.getContext('2d', { willReadFrequently: true });
+  b.lineWidth = n > 5 ? 8 : 10; b.lineCap = 'round'; b.strokeStyle = '#6a7f8f';
+  const seg = (x1, y1, x2, y2) => { b.beginPath(); b.moveTo(x1, y1); b.lineTo(x2, y2); b.stroke(); };
+  seg(P(0), P(0), P(n), P(0)); seg(P(0), P(n), P(n), P(n)); seg(P(0), P(0), P(0), P(n)); seg(P(n), P(0), P(n), P(n));
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (c < n - 1 && !open.has(pk(id(r, c), id(r, c + 1)))) seg(P(c + 1), P(r), P(c + 1), P(r + 1));
+    if (r < n - 1 && !open.has(pk(id(r, c), id(r + 1, c)))) seg(P(c), P(r + 1), P(c + 1), P(r + 1));
+  }
+  b.font = `${cs * 0.62}px ${EMOJI}`; b.textAlign = 'center'; b.textBaseline = 'middle';
+  b.fillText(th.b, ...centre(goal));
+
+  const t = top.getContext('2d');
+  let trail = [start];
+  function draw() {
+    t.clearRect(0, 0, S, S);
+    t.lineCap = t.lineJoin = 'round'; t.lineWidth = cs * 0.3; t.strokeStyle = 'rgba(242,139,108,.55)';
+    t.beginPath();
+    trail.forEach((i, k) => { const [x, y] = centre(i); if (k) t.lineTo(x, y); else t.moveTo(x, y); });
+    t.stroke();
+    t.font = `${cs * 0.62}px ${EMOJI}`; t.textAlign = 'center'; t.textBaseline = 'middle';
+    t.fillText(th.a, ...centre(trail[trail.length - 1]));
+  }
+  const cellOf = (x, y) => { const c = Math.floor((x - m) / cs), r = Math.floor((y - m) / cs); return c < 0 || r < 0 || c >= n || r >= n ? -1 : id(r, c); };
+  function follow(x, y) {
+    const i = cellOf(x, y), cur = trail[trail.length - 1];
+    if (i < 0 || i === cur || !open.has(pk(cur, i))) return;
+    if (trail.length > 1 && trail[trail.length - 2] === i) trail.pop(); else trail.push(i);
+    draw();
+    if (i === goal) api.finish(true);
+  }
+  const toCanvas = e => { const r = top.getBoundingClientRect(); return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; };
+  let last = null;
+  top.addEventListener('pointerdown', e => {
+    if (api.done) return;
+    e.preventDefault(); top.setPointerCapture(e.pointerId);
+    last = toCanvas(e); follow(...last);
+  });
+  top.addEventListener('pointermove', e => {
+    if (!last || api.done) return;
+    const p = toCanvas(e), steps = Math.max(1, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / (cs / 4)));
+    for (let s = 1; s <= steps && !api.done; s++) follow(last[0] + (p[0] - last[0]) * s / steps, last[1] + (p[1] - last[1]) * s / steps);
+    last = p;
+  });
+  ['pointerup', 'pointercancel'].forEach(ev => top.addEventListener(ev, () => { last = null; }));
+  draw();
+  api.stage.append(wrap, h('div', { class: 'tools' },
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Recommencer', onclick: () => { if (!api.done) { trail = [start]; draw(); } } }, '🔄')));
+};
+
+/* ===== Séance ===== */
+const poolL = lvl => ['firstLetter', 'findLetter', 'sameWord', ...(lvl === 'GS' ? ['matchCase', 'syllables', 'pickWord'] : [])];
+const poolE = () => ['traceLetter', 'traceNumber', ...(norm(settings.name).replace(/[^A-Z]/g, '') ? ['traceName'] : [])];
+const poolM = lvl => ['count', 'give', 'compare', 'sequence', 'connect', ...(lvl === 'GS' ? ['compareNum', 'addition'] : [])];
+const poolS = () => ['pattern', 'shapes', 'biggest', 'longest', 'order', 'oddOne', 'shadow', 'memory', 'maze'];
+
+function buildSession(n, lvl) {
+  const plan = { 6: [2, 1, 1, 2], 8: [2, 2, 2, 2], 12: [3, 3, 3, 3] }[n] || [2, 2, 2, 2];
+  const pools = { L: poolL(lvl), E: poolE(), M: poolM(lvl), S: poolS() };
+  const must = { S: ['maze'] };
+  const make = (d, k) => {
+    const fixed = (must[d] || []).slice(0, k), rest = pools[d].filter(t => !fixed.includes(t));
+    const out = fixed.map(type => ({ d, type })); let deck = [];
+    while (out.length < k) { if (!deck.length) deck = shuffle(rest); out.push({ d, type: deck.pop() }); }
+    return out;
+  };
+  let items = [...make('L', plan[0]), ...make('E', plan[1]), ...make('M', plan[2]), ...make('S', plan[3])];
   for (let t = 0; t < 200; t++) {
     items = shuffle(items);
     if (items.every((x, i) => i === 0 || (x.d !== items[i - 1].d && x.type !== items[i - 1].type))) break;
@@ -564,7 +871,7 @@ function showActivity() {
   const msg = h('div', { class: 'msg', role: 'status' });
   const next = h('button', { class: 'next hidden', type: 'button', onclick: advance }, last ? 'Terminer ✓' : 'Suivant ➜');
   const api = {
-    stage, level: settings.level, done: false, spoken: '',
+    stage, level: settings.level, done: false, spoken: '', live: () => actToken === token,
     setPrompt(spoken, shown) {
       api.spoken = spoken; caption.textContent = shown || spoken;
       setTimeout(() => { if (!api.done && actToken === token) say(spoken); }, 350);
@@ -572,7 +879,7 @@ function showActivity() {
     finish(first, custom) {
       if (api.done) return;
       api.done = true; sfx.ok();
-      const text = first ? pick(PRAISE) : (custom || "C'est bien, on continue !");
+      const text = custom || (first ? pick(PRAISE) : "C'est bien, on continue !");
       msg.textContent = text; msg.className = 'msg ok'; say(text);
       stage.classList.add('solved');
       next.classList.remove('hidden');
@@ -623,6 +930,7 @@ function pauseScreen() {
 }
 
 function endScreen() {
+  actToken++;
   store.set('lastEnd', Date.now());
   const msg = who() ? `Bravo ${who()} ! C'est fini pour aujourd'hui. À bientôt !` : "Bravo ! C'est fini pour aujourd'hui. À bientôt !";
   setTimeout(() => say(msg), 300);
