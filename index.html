@@ -88,7 +88,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
   display:flex;align-items:center;justify-content:center;font-size:.8em}
 
 .trace-wrap,.board{position:relative;width:var(--s);height:var(--s);background:#fff;border-radius:28px;box-shadow:0 5px 0 var(--line);overflow:hidden}
-.trace-wrap.wide{width:min(94vw,720px);height:auto;aspect-ratio:8/3}
 .trace-wrap canvas,.board canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .tools{display:flex;gap:18px}
@@ -122,6 +121,28 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid 
 .mcard.up .mfront{display:none}
 .mcard.up .mback{display:inline}
 .mcard.found{background:#e8f6ea;border-color:var(--ok)}
+.link{position:relative;width:min(94vw,440px);display:grid;grid-template-columns:1fr 1fr;column-gap:clamp(44px,18%,84px);row-gap:14px}
+.link svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
+.litem{position:relative;min-height:76px;padding:6px 8px;border-radius:24px;background:var(--card);border:4px solid var(--line);
+  box-shadow:0 5px 0 var(--line);display:flex;align-items:center;justify-content:center;line-height:1.1;touch-action:none}
+.litem.limg{font-size:clamp(2.6rem,11vw,3.6rem)}
+.litem.ltxt{font-size:clamp(1.05rem,4.6vw,1.7rem);font-weight:700;letter-spacing:.06em;font-family:"Arial Rounded MT Bold","Trebuchet MS",Verdana,sans-serif}
+.litem.sel,.litem.held{border-color:var(--teal);background:#e3f3f2}
+.litem.hint{border-color:var(--sun);box-shadow:0 0 0 6px rgba(246,200,95,.55)}
+.litem.wob{animation:wobble .35s}
+.spot{width:min(92vw,440px);display:flex;flex-direction:column;align-items:center;gap:10px}
+.scene{width:100%;aspect-ratio:2/1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);
+  border-radius:22px;border:4px solid var(--line);background:var(--bg);overflow:hidden}
+.sc{position:relative;display:flex;align-items:center;justify-content:center;padding:0;background:none;border-radius:0;
+  font-size:clamp(1.7rem,7.6vw,2.6rem);line-height:1}
+.sc .se{display:block;transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(var(--sc,1));filter:var(--f,none)}
+.sc .se.ghost{opacity:.4}
+.sc.found::after,.sc.hint::after{content:'';position:absolute;inset:3px;border-radius:50%;border:4px solid var(--ok);pointer-events:none}
+.sc.hint::after{border-color:var(--sun);animation:pulseH 1s ease-in-out infinite}
+.sc.wob{animation:wobble .35s}
+.stage.solved .sc{pointer-events:none}
+.stars{font-size:1.7rem;letter-spacing:.25em;color:var(--sun);min-height:2rem}
+@keyframes pulseH{50%{transform:scale(1.12);opacity:.6}}
 
 @keyframes wobble{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
@@ -321,15 +342,15 @@ const numberOpts = (t, lo, hi, n = 3) => {
 
 // Zone de tracé : on compare le dessin de l'enfant au modèle (couverture du modèle, peu de débordement).
 // L'ordre et le sens des traits ne sont pas vérifiés.
-function tracer(api, text, wide = false) {
-  const W = wide ? 800 : 400, H = wide ? 300 : 400, FONT = '"Arial Rounded MT Bold","Trebuchet MS",Verdana,Arial,sans-serif';
-  const wrap = h('div', { class: 'trace-wrap' + (wide ? ' wide' : '') });
+function tracer(api, text) {
+  const W = 400, H = 400, FONT = '"Arial Rounded MT Bold","Trebuchet MS",Verdana,Arial,sans-serif';
+  const wrap = h('div', { class: 'trace-wrap' });
   const guide = h('canvas', { width: W, height: H });
   const ink = h('canvas', { width: W, height: H, 'aria-label': 'Zone de dessin' });
   wrap.append(guide, ink);
 
   const gctx = guide.getContext('2d');
-  let size = wide ? 240 : 330;
+  let size = 330;
   gctx.font = `700 ${size}px ${FONT}`;
   while (gctx.measureText(text).width > W - 40 && size > 40) { size -= 8; gctx.font = `700 ${size}px ${FONT}`; }
   gctx.textAlign = 'center'; gctx.textBaseline = 'alphabetic';
@@ -441,12 +462,6 @@ ACT.traceNumber = api => {
   api.setPrompt(`Il y a ${n} ${o.n}. Écris le chiffre ${n} avec ton doigt.`, `Écris le chiffre ${n}.`);
   api.stage.append(h('div', { class: 'mini-items' }, o.e.repeat(n)));
   tracer(api, String(n));
-};
-
-ACT.traceName = api => {
-  const t = norm(settings.name).replace(/[^A-Z]/g, '').slice(0, 8);
-  api.setPrompt(`Écris ton prénom : ${settings.name}.`, `Écris ton prénom : ${settings.name}.`);
-  tracer(api, t, true);
 };
 
 // --- Mathématiques ---
@@ -566,6 +581,112 @@ ACT.sameWord = api => {
   api.setPrompt('Trouve le mot qui est exactement pareil.', 'Trouve le même mot.');
   api.stage.append(h('div', { class: 'word model' }, w));
   choices(api, shuffle(opts).map(x => ({ value: x, text: x, cls: 'wordopt' })), w);
+};
+
+// Relier chaque image à son mot : on glisse d'un côté à l'autre, ou on touche l'image puis le mot.
+// Trois erreurs et les liens se font tout seuls ; à la deuxième, on souligne une paire.
+ACT.linkWord = api => {
+  const gs = api.level === 'GS', n = gs ? 4 : 3;
+  let pairs = [];
+  if (gs) pairs = sample(WORDS, n);
+  else {
+    const initials = new Set();
+    shuffle(WORDS.filter(x => x.w.length <= 6)).forEach(x => { if (pairs.length < n && !initials.has(x.w[0])) { initials.add(x.w[0]); pairs.push(x); } });
+  }
+  const ids = pairs.map((_, k) => k);
+  let rOrder, tries = 0;
+  do { rOrder = shuffle(ids.slice()); tries++; } while (tries < 50 && rOrder.some((k, i) => k === ids[i]));
+  api.setPrompt("Relie chaque image à son mot. Glisse ton doigt de l'image jusqu'au mot.", 'Relie chaque image à son mot.');
+
+  const wrap = h('div', { class: 'link' });
+  wrap.innerHTML = '<svg aria-hidden="true"></svg>';
+  const svg = wrap.firstChild;
+  const make = (side, k) => {
+    const isL = side === 'L', p = pairs[k];
+    const el = h('button', { class: 'litem ' + (isL ? 'limg' : 'ltxt'), type: 'button', 'aria-label': isL ? 'Image' : p.w }, isL ? p.e : p.w);
+    el._k = k; el._side = side;
+    return el;
+  };
+  const L = ids.map(k => make('L', k)), R = rOrder.map(k => make('R', k)), all = [];
+  L.forEach((el, i) => { wrap.append(el, R[i]); all.push(el, R[i]); });
+
+  const links = [], colorOf = k => BAR_COLORS[k % BAR_COLORS.length];
+  let drag = null, sel = null, wrong = 0;
+  const pos = el => { const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect(); return [(el._side === 'L' ? r.right : r.left) - w.left, r.top + r.height / 2 - w.top]; };
+  const line = (x1, y1, x2, y2, stroke, extra = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="9" stroke-linecap="round" ${extra}/>`;
+  function draw() {
+    let s = links.map(l => { const [x1, y1] = pos(l.a), [x2, y2] = pos(l.b); return line(x1, y1, x2, y2, colorOf(l.k)); }).join('');
+    if (drag && drag.moved) { const [x1, y1] = pos(drag.el); s += line(x1, y1, drag.x, drag.y, '#9db2c2', 'stroke-dasharray="2 14"'); }
+    svg.innerHTML = s;
+  }
+  function join(k, a, b) {
+    [a, b].forEach(el => { el.classList.remove('hint', 'sel'); el.classList.add('ok'); el.style.borderColor = colorOf(k); });
+    links.push({ k, a, b });
+  }
+  function attempt(a, b) {
+    if (api.done || a._side === b._side || a.classList.contains('ok') || b.classList.contains('ok')) return;
+    const l = a._side === 'L' ? a : b, r = l === a ? b : a;
+    if (l._k === r._k) {
+      join(l._k, l, r); draw();
+      if (links.length === n) api.finish(wrong === 0);
+      return;
+    }
+    wrong++;
+    [l, r].forEach(el => { el.classList.remove('wob'); void el.offsetWidth; el.classList.add('wob'); });
+    if (wrong >= 3) {
+      L.filter(el => !el.classList.contains('ok')).forEach(el => join(el._k, el, R.find(x => x._k === el._k)));
+      draw(); api.finish(false, 'Voilà les bons liens. On continue !');
+      return;
+    }
+    if (wrong === 2) { const el = L.find(x => !x.classList.contains('ok')); el.classList.add('hint'); R.find(x => x._k === el._k).classList.add('hint'); }
+    api.tryAgain();
+  }
+  const clearSel = () => { if (sel) sel.classList.remove('sel'); sel = null; };
+  function tap(el) {
+    if (sel === el) { clearSel(); return; }
+    if (sel && sel._side !== el._side) { const s = sel; clearSel(); attempt(s, el); return; }
+    clearSel(); sel = el; el.classList.add('sel');
+  }
+  // L'image ou le mot le plus proche du doigt, avec une marge pour les gros doigts.
+  const near = (x, y, side) => {
+    let best = null, bd = Infinity;
+    (side === 'L' ? L : R).forEach(el => {
+      if (el.classList.contains('ok')) return;
+      const r = el.getBoundingClientRect(), pad = 18;
+      if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) return;
+      const d = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
+      if (d < bd) { bd = d; best = el; }
+    });
+    return best;
+  };
+  all.forEach(el => {
+    el.addEventListener('pointerdown', e => {
+      if (api.done || el.classList.contains('ok')) return;
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* pas grave */ }
+      drag = { el, x0: e.clientX, y0: e.clientY, x: 0, y: 0, moved: false };
+      el.classList.add('held');
+      if (el._side === 'R') say(pairs[el._k].w);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!drag || drag.el !== el) return;
+      const w = wrap.getBoundingClientRect();
+      drag.x = e.clientX - w.left; drag.y = e.clientY - w.top;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 12) drag.moved = true;
+      if (drag.moved) draw();
+    });
+    el.addEventListener('pointerup', e => {
+      if (!drag || drag.el !== el) return;
+      const d = drag; drag = null; el.classList.remove('held');
+      if (d.moved) { clearSel(); const t = near(e.clientX, e.clientY, el._side === 'L' ? 'R' : 'L'); if (t) attempt(el, t); } else tap(el);
+      draw();
+    });
+    el.addEventListener('pointercancel', () => { if (drag && drag.el === el) { drag = null; el.classList.remove('held'); draw(); } });
+    el.addEventListener('click', e => { if (e.detail === 0) tap(el); });
+  });
+  const onResize = () => { if (!api.live()) window.removeEventListener('resize', onResize); else draw(); };
+  window.addEventListener('resize', onResize);
+  api.stage.append(wrap);
 };
 
 // --- Maths : nombres et suites ---
@@ -829,11 +950,89 @@ ACT.maze = api => {
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Recommencer', onclick: () => { if (!api.done) { trail = [start]; draw(); } } }, '🔄')));
 };
 
+// Les différences : deux scènes d'emojis presque identiques, on touche ce qui a changé dans celle du bas.
+const SPOT_COUNT = { MS: 3, GS: 4 }; // nombre de différences par niveau (max 7)
+const SPOT_THEMES = [
+  { bg: '#e6f5df', items: [...'🌸🌻🌷🌹🦋🐝🐞🐌🌳🍄🥕🍓🐛🌼🍎🐦🍒'] },
+  { bg: '#dff1fb', items: [...'🐠🐟🐙🦀🐢🐬🐳🦈🦑🐚⭐🦞🐡🦐🐋🌴'] },
+  { bg: '#fdf0d5', items: [...'🐄🐖🐑🐓🐴🐐🦆🐇🐶🐱🚜🌽🥕🐣🌻🍎'] },
+  { bg: '#fde8e4', items: [...'🍎🍌🍇🍓🍊🍉🍐🍋🍒🥕🌽🍅🥦🍆🥝🍍🥔'] },
+  { bg: '#e8ecfb', items: [...'🚗🚌🚕🚓🚑🚒🚜🚲🚂🚁🚀🚚🚤🛵🚛🚐'] }
+];
+// Emojis gris, blancs ou bruns : un changement de teinte ne se verrait pas.
+const SPOT_NO_HUE = new Set([...'🐑🐐🐇🐶🐄🚑🚓🦈🐬🐳🐋🐚🥔🚂🚁🚀🚲🚚🚛']);
+ACT.spotDiff = api => {
+  const N = SPOT_COUNT[api.level] || 3, total = 12;
+  const theme = pick(SPOT_THEMES), pool = shuffle(theme.items);
+  const base = pool.slice(0, total).map(e => ({ e, r: rnd(-8, 8), dx: rnd(-6, 6), dy: rnd(-5, 5) }));
+  const spare = pool.slice(total);
+  const kinds = shuffle(['gone', 'swap', 'hue', ...(api.level === 'GS' ? ['small'] : [])]);
+  const free = shuffle(range(0, total - 1)), byCell = new Map();
+  for (let n = 0; n < N; n++) {
+    let type = kinds[n % kinds.length];
+    let k = free.findIndex(i => type !== 'hue' || !SPOT_NO_HUE.has(base[i].e));
+    if (k < 0) { type = 'swap'; k = 0; }
+    if (type === 'swap' && !spare.length) type = 'small';
+    byCell.set(free.splice(k, 1)[0], { type, e2: type === 'swap' ? spare.pop() : null });
+  }
+
+  const glyph = (i, play) => {
+    const c = base[i], d = play && byCell.get(i);
+    const se = h('span', { class: 'se' }, d && d.type === 'gone' ? '' : d && d.type === 'swap' ? d.e2 : c.e);
+    se.style.setProperty('--r', c.r + 'deg'); se.style.setProperty('--dx', c.dx + 'px'); se.style.setProperty('--dy', c.dy + 'px');
+    if (d && d.type === 'small') se.style.setProperty('--sc', '.55');
+    if (d && d.type === 'hue') se.style.setProperty('--f', 'hue-rotate(150deg)');
+    return se;
+  };
+  const ids = range(0, total - 1);
+  const mCells = ids.map(i => h('div', { class: 'sc' }, glyph(i, false)));
+  const pCells = ids.map(i => h('button', { class: 'sc', type: 'button', 'aria-label': `Zone ${i + 1}`, onclick: () => tap(i) }, glyph(i, true)));
+  const scene = (cells, hidden) => h('div', { class: 'scene', style: `--bg:${theme.bg}`, 'aria-hidden': hidden ? 'true' : null }, cells);
+  const stars = h('div', { class: 'stars' });
+  const got = new Set();
+  let wrong = 0;
+  const paint = () => {
+    stars.textContent = '★'.repeat(got.size) + '☆'.repeat(N - got.size);
+    stars.setAttribute('aria-label', `${got.size} différence${got.size > 1 ? 's' : ''} trouvée${got.size > 1 ? 's' : ''} sur ${N}`);
+  };
+  const reveal = i => {
+    got.add(i);
+    [mCells[i], pCells[i]].forEach(c => { c.classList.remove('hint'); c.classList.add('found'); });
+    if (byCell.get(i).type === 'gone') {
+      const se = pCells[i].firstChild; se.textContent = base[i].e; se.classList.add('ghost');
+    }
+  };
+  const remaining = () => [...byCell.keys()].filter(i => !got.has(i));
+  function tap(i) {
+    if (api.done || got.has(i)) return;
+    if (byCell.has(i)) {
+      reveal(i); paint();
+      if (got.size === N) { api.finish(wrong === 0, 'Tu as trouvé toutes les différences !'); return; }
+      tone([[523, .12], [784, .18]]);
+      api.note(`${pick(['Bien vu !', 'Bravo !', 'Tu as trouvé !'])} Encore ${N - got.size}.`);
+      return;
+    }
+    const c = pCells[i];
+    c.classList.remove('wob'); void c.offsetWidth; c.classList.add('wob');
+    wrong++;
+    if (wrong >= 6) {
+      remaining().forEach(reveal); paint();
+      api.finish(false, 'Voilà les différences. On continue !');
+      return;
+    }
+    api.tryAgain("Regarde bien, ce n'est pas différent.");
+    if (wrong === 3) { const t = pick(remaining()); mCells[t].classList.add('hint'); pCells[t].classList.add('hint'); }
+  }
+  paint();
+  api.setPrompt(`Regarde bien les deux images. Trouve les ${N} différences : touche l'image du bas.`, `Trouve les ${N} différences.`);
+  api.stage.append(h('div', { class: 'spot' }, scene(mCells, true), scene(pCells, false), stars));
+};
+
 /* ===== Séance ===== */
-const poolL = lvl => ['firstLetter', 'findLetter', 'sameWord', ...(lvl === 'GS' ? ['matchCase', 'syllables', 'pickWord'] : [])];
-const poolE = () => ['traceLetter', 'traceNumber', ...(norm(settings.name).replace(/[^A-Z]/g, '') ? ['traceName'] : [])];
+const poolL = lvl => ['firstLetter', 'findLetter', 'sameWord', 'linkWord', ...(lvl === 'GS' ? ['matchCase', 'syllables', 'pickWord'] : [])];
+const poolE = () => ['traceLetter', 'traceNumber'];
 const poolM = lvl => ['count', 'give', 'compare', 'sequence', 'connect', ...(lvl === 'GS' ? ['compareNum', 'addition'] : [])];
-const poolS = () => ['pattern', 'shapes', 'biggest', 'longest', 'order', 'oddOne', 'shadow', 'memory', 'maze'];
+const poolS = () => ['pattern', 'shapes', 'biggest', 'longest', 'order', 'oddOne', 'shadow', 'memory', 'spotDiff', 'maze'];
 
 function buildSession(n, lvl) {
   const plan = { 6: [2, 1, 1, 2], 8: [2, 2, 2, 2], 12: [3, 3, 3, 3] }[n] || [2, 2, 2, 2];
@@ -883,6 +1082,10 @@ function showActivity() {
       msg.textContent = text; msg.className = 'msg ok'; say(text);
       stage.classList.add('solved');
       next.classList.remove('hidden');
+    },
+    note(text) {
+      if (api.done) return;
+      msg.className = 'msg ok'; msg.textContent = text; say(text);
     },
     tryAgain(text) {
       if (api.done) return;
@@ -989,7 +1192,7 @@ function parentPanel() {
     h('label', {}, 'Pause entre deux séances', pause),
     h('label', {}, 'Voix (lit les consignes)', voice),
     h('label', {}, 'Sons', sound),
-    h('label', {}, "Prénom de l'enfant", name),
+    h('label', {}, "Prénom de l'enfant (pour les messages)", name),
     hasSpeech && !frVoice ? h('div', { class: 'warn' }, "⚠️ Aucune voix française détectée sur cet appareil : les consignes ne seront pas lues correctement. Installez une voix française dans les réglages du système.") : null,
     left > 0 ? h('div', { class: 'small' }, `Prochaine séance possible dans ${Math.ceil(left / 60000)} min.`) : null,
     h('div', { class: 'btns' },
